@@ -56,17 +56,38 @@ let
     if fatalWarnings != [ ] then
       [ ]
     else
-      map (service: {
-        inherit (service)
-          name
-          trafficType
-          providerNode
-          addressAuthority
-          recursionMode
-          ;
-        providers = [ service.providerNode ];
-        providerRole = "core";
-      }) services.normalized;
+      map (
+        service:
+        {
+          inherit (service)
+            name
+            trafficType
+            providerNode
+            addressAuthority
+            recursionMode
+            ;
+          providers = [ service.providerNode ];
+          providerRole = "core";
+        }
+        # THE RESOLVER'S UPSTREAM MUST SURVIVE THIS PROJECTION.
+        #
+        # `services.normalized` keeps `forwarders`/`upstreamResolvers` (services.nix copies them
+        # explicitly), but this projection rebuilt each record from a fixed field list and dropped
+        # both. Everything downstream then saw a resolver with no upstream:
+        #
+        #   dns.recursive.services[0]            = { name = "core-dns"; forwarders = [ "192.168.1.1" ]; … }
+        #   communicationContract.services[0]    = { name = "core-dns"; … }        <- no forwarders
+        #
+        # and the HAT rendered a core unbound.conf with no forward zone at all, so every name was
+        # SERVFAIL on a site whose only working resolver is that address. Measured on the rendered
+        # bundle for s-router-clab at cpm 415a126/3fc67b7.
+        // lib.optionalAttrs (builtins.isList (service.forwarders or null)) {
+          inherit (service) forwarders;
+        }
+        // lib.optionalAttrs (builtins.isList (service.upstreamResolvers or null)) {
+          inherit (service) upstreamResolvers;
+        }
+      ) services.normalized;
   localSharingRelations = localSharingModule.normalized;
   legacyLocalSharing =
     if hasPluralLocalSharing then

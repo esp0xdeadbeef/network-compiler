@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# GAMP-ID: FS-030-HDS-010-SDS-050-SMS-010
 set -euo pipefail
 
 ROOT="${NETWORK_COMPILER_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"

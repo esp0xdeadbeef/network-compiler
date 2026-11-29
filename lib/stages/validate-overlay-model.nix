@@ -1,6 +1,7 @@
 { lib }:
 
 let
+  verdicts = import ../verdicts.nix;
   util = import ../correctness/util.nix { inherit lib; };
   inherit (util) ensure;
 
@@ -18,7 +19,7 @@ let
     let
       trafficType = relation.trafficType or null;
     in
-    (relation.action or null) == "allow"
+    verdicts.relationPermits relation
     && relationEndpointIsOverlay overlayName relation.from
     && builtins.isString trafficType
     && trafficType != ""
@@ -60,7 +61,7 @@ let
         else
           toScope != null || toName == null;
     in
-    (relation.action or null) == "allow"
+    verdicts.relationPermits relation
     && builtins.elem tenantName (endpointTenants relation.from)
     && builtins.isAttrs to
     && (to.kind or null) == "external"

@@ -6,6 +6,7 @@
 }:
 
 let
+  verdicts = import ../../../verdicts.nix;
   inherit (util) ensure throwError;
   inherit (keys) subjectKey targetKey;
 
@@ -22,7 +23,7 @@ let
 
   relationIsExplicitPublicIngress =
     relation:
-    (relation.action or null) == "allow"
+    verdicts.relationPermits relation
     && builtins.isAttrs relation.from
     && (relation.from.kind or null) == "external"
     && builtins.isAttrs relation.to
@@ -68,7 +69,7 @@ let
     ensure
       (
         builtins.any (
-          r: (r.action or null) == "allow" && relationFromIsInternal r && relationToIsExternal r
+          r: verdicts.relationPermits r && relationFromIsInternal r && relationToIsExternal r
         ) relations
         || builtins.any relationIsExplicitPublicIngress relations
       )

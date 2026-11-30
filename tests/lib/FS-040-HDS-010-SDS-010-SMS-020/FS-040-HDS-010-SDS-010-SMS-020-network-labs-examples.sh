@@ -3,7 +3,7 @@ set -euo pipefail
 # GAMP-ID: SMT-COMP-ALL-EXAMPLES-001
 # GAMP-SCOPE: software-module-test
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 
 if command -v jq >/dev/null 2>&1; then
   jq_cmd=(jq)

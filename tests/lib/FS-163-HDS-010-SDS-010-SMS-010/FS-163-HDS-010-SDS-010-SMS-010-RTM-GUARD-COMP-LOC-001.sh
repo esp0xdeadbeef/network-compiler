@@ -3,7 +3,7 @@ set -euo pipefail
 # GAMP-ID: RTM-GUARD-COMP-LOC-001
 # GAMP-SCOPE: guard-only; not SMT acceptance evidence
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 limit="${NIX_LOC_LIMIT:-200}"
 hard_limit="${NIX_LOC_HARD_LIMIT:-500}"
 regression_note="${repo_root}/regression.md"

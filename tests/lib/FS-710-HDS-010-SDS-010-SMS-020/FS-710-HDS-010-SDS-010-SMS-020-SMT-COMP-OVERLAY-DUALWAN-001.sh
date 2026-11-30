@@ -5,7 +5,7 @@ set -euo pipefail
 # LAB-SMT-ID: LAB-SMT-001
 # LAB-SMT-SCOPE: examples-only; see network-labs/tests/SMT.md
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 
 fail() { echo "$1" >&2; exit 1; }
 

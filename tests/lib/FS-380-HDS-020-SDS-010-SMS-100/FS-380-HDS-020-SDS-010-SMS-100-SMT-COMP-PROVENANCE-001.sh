@@ -3,7 +3,7 @@ set -euo pipefail
 # GAMP-ID: SMT-COMP-PROVENANCE-001
 # GAMP-SCOPE: software-module-test
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 
 # NETWORK_FOREIGN_CWD must be set to the path of a foreign repository
 # (any other checkout) for the foreign-caller provenance check.

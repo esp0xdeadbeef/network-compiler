@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GAMP-ID: RTM-GUARD-COMP-FS-620-HDS-010-SDS-010-SMS-010-TRACE-ID-CHAINS-001
+# GAMP-ID: RTM-GUARD-COMP-FS-620-HDS-010-SDS-010-SMS-010-SHARED-SERVICE-POLICY-CONTRACT-TRACE-ID-CHAINS-001
 # GAMP-SCOPE: documentation hygiene; trace-chain IDs are full chains
 #
 # A TRACE-CHAIN ID IS A GREP TARGET, OR IT IS NOTHING.
@@ -47,7 +47,7 @@ if [[ -n "${SMS_TEST_REPO_ROOT:-}" ]]; then
   repo_root="${SMS_TEST_REPO_ROOT}"
 else
   repo_root="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel 2>/dev/null || true)"
-  [[ -z "${repo_root}" ]] && repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  [[ -z "${repo_root}" ]] && repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 fi
 
 self_path="$(readlink -f "${BASH_SOURCE[0]}")"

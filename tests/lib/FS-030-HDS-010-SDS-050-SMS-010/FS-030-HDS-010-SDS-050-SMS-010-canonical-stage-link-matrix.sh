@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# GAMP-ID: RTM-GUARD-COMP-FS-030-HDS-010-SDS-030-SMS-010-CANONICAL-STAGE-LINK-MATRIX-001
+# GAMP-ID: FS-030-HDS-010-SDS-050-SMS-010
 set -euo pipefail
 
-ROOT="${NETWORK_COMPILER_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+ROOT="${NETWORK_COMPILER_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)}"
 
 # `<nixpkgs>` resolves through NIX_PATH, and NIX_PATH is not the same here as on a
 # workstation: CI sets it to the empty string, which is not "unset" -- the default

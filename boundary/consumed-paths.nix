@@ -23,7 +23,17 @@
     why = "the site's modeled nodes; the compiler's only source of scope existence";
   }
   {
-    pointer = "topology.nodes.*.ports";
+    pointer = "topology.links";
+    fs = "FS-030";
+    why = "the modeled links between nodes; wiring is intent-owned topology, not realization";
+  }
+  {
+    pointer = "topology.structure";
+    fs = "FS-030";
+    why = "the modeled structure a site declares (nodes, links and their roles)";
+  }
+  {
+    pointer = "topology.nodes.ports";
     fs = "FS-030";
     why = "the modeled ports of a node (per-node structure, not identity)";
   }

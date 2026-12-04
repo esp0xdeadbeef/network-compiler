@@ -13,7 +13,8 @@
 #
 # Each entry cites the FS row that grants it. A path that no FS row grants may not
 # be declared at all: adding it to silence the audit is a lie about what this layer
-# consumes (SMS-010 §Module Responsibilities).
+# consumes (FS-172-HDS-020-SDS-010-SMS-010, "STOP — READ THIS BEFORE YOU DO
+# ANYTHING ELSE").
 [
   # FS-030 Intent Authority Boundary: intent owns topology (nodes and their ports),
   # offers/selects, permission, DNS policy, overlays, exposure, NAT mode, prefixes.

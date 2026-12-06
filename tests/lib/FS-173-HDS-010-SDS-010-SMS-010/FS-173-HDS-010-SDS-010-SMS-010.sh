@@ -89,46 +89,88 @@ jq -e '
 ' "${report}" >/dev/null || fail "a source-audit row is missing its authority, source class, source path, or output path"
 
 # Exactly one audit row per emitted object, and no row for an object that was
-# not emitted. A row count that differs from the collection size is either a
-# dropped reference or an invented one.
-for pair in tenants:tenantNames services:serviceNames relations:relationIds trafficPaths:trafficPathRelationIds; do
-  collection="${pair%%:*}"
-  field="${pair#*:}"
-  emitted="$(jq -r --arg f "${field}" '.[$f] | length' "${report}")"
-  audited="$(jq -r --arg c "${collection}" '[.audit[] | select(.outputPath[0] == $c)] | length' "${report}")"
-  [[ "${emitted}" == "${audited}" ]] || fail "${collection}: emitted ${emitted} object(s) but the source audit covers ${audited}"
-done
+# not emitted. Comparing only the totals would accept two rows for one object
+# plus none for another, so compare the sorted output indices with 0..n-1.
+jq -e '
+  def audited_indices($root; $collection):
+    [$root.audit[] | select(.outputPath[0] == $collection) | .outputPath[1]] | sort;
+  . as $r
+  | all(
+      [
+        [ "tenants", "tenantNames" ],
+        [ "services", "serviceNames" ],
+        [ "relations", "relationIds" ],
+        [ "trafficPaths", "trafficPathRelationIds" ]
+      ][];
+      . as [$collection, $field]
+      | audited_indices($r; $collection) == [range(0; ($r[$field] | length))]
+    )
+' "${report}" >/dev/null || fail "the source audit is not exactly one row per emitted object"
 
-# Every row names a declared input object of the accepted form.
+# A row is honest only when the emitted object and the source path name the
+# same declared input object. Checking the source path membership alone would
+# accept an invented or renamed tenant/service/traffic path as long as its row
+# cited some declared name; checking the relation id alone would accept a row
+# pointing at a different declared relation.
 jq -e '
   . as $r
-  | all($r.audit[] | select(.outputPath[0] == "tenants"); (.sourcePath | last) as $n | $r.declaredTenantNames | index($n))
-  and all($r.audit[] | select(.outputPath[0] == "services"); (.sourcePath | last) as $n | $r.declaredServiceNames | index($n))
-  and all($r.audit[] | select(.outputPath[0] == "trafficPaths"); (.sourcePath | last) as $id | $r.declaredRelationIds | index($id))
+  | all($r.audit[] | select(.outputPath[0] == "tenants");
+      . as $a | $a.outputPath[1] as $i
+      | ($r.tenantNames[$i] == ($a.sourcePath | last))
+        and (($r.declaredTenantNames | index($a.sourcePath | last)) != null))
+  and all($r.audit[] | select(.outputPath[0] == "services");
+      . as $a | $a.outputPath[1] as $i
+      | ($r.serviceNames[$i] == ($a.sourcePath | last))
+        and (($r.declaredServiceNames | index($a.sourcePath | last)) != null))
+  and all($r.audit[] | select(.outputPath[0] == "trafficPaths");
+      . as $a | $a.outputPath[1] as $i
+      | ($r.trafficPathRelationIds[$i] == ($a.sourcePath | last))
+        and (($r.declaredRelationIds | index($a.sourcePath | last)) != null))
   and all($r.audit[] | select(.outputPath[0] == "relations");
-      .outputPath[1] as $idx
-      | ($r.relationIds[$idx]) as $emittedId
-      | ($r.declaredRelationIds | index($emittedId)) != null)
-' "${report}" >/dev/null || fail "a source-audit row names an object the intent did not declare"
+      . as $a | $a.outputPath[1] as $i | $a.sourcePath[2] as $s
+      | ($r.relationIds[$i] == $r.declaredRelationIds[$s]))
+' "${report}" >/dev/null || fail "a source-audit row does not name the input object it emitted"
+
+# The other direction: every declared input object must be covered exactly
+# once. Without this, dropping one of the two declared relations while keeping
+# the other leaves the collection non-empty and the per-row checks green.
+jq -e '
+  . as $r
+  | all($r.declaredTenantNames[];
+      . as $n
+      | ([$r.audit[] | select(.outputPath[0] == "tenants" and (.sourcePath | last) == $n)] | length) == 1)
+  and all($r.declaredServiceNames[];
+      . as $n
+      | ([$r.audit[] | select(.outputPath[0] == "services" and (.sourcePath | last) == $n)] | length) == 1)
+  and all(range(0; ($r.declaredRelationIds | length));
+      . as $s
+      | ([$r.audit[] | select(.outputPath[0] == "relations" and .sourcePath[2] == $s)] | length) == 1)
+' "${report}" >/dev/null || fail "a declared input object has no exactly-one source-audit row"
 
 # The DNS reference is honest in both directions: a declared intent is named,
 # and an undeclared intent yields no invented DNS behaviour.
 jq -e '
   . as $r
   | if $r.dns.declaredIntent then
-      any($r.audit[]; .outputPath == ["dns"] and .sourcePath == ["recursiveDnsIntent"])
+      ([$r.audit[] | select(.outputPath == ["dns"] and .sourcePath == ["recursiveDnsIntent"])] | length) == 1
     else
       ($r.dns.bindings == [ ])
       and ($r.dns.services == [ ])
       and ($r.dns.localSharing == null)
+      # No declared recursiveDnsIntent means there is no DNS behaviour object
+      # to reference. A row here would invent a source that the intent never
+      # carried; the audit must not claim user-intent authority for it.
+      and ([$r.audit[] | select(.outputPath == ["dns"] and .sourcePath == ["recursiveDnsIntent"])] | length == 0)
     end
-' "${report}" >/dev/null || fail "the DNS audit reference is not honest about the declared intent"
+' "${report}" >/dev/null || fail "the DNS audit reference is not honest about the declared intent:
+$(jq -c '{declaredIntent: .dns.declaredIntent, dnsRows: [.audit[] | select(.outputPath == ["dns"])]}' "${report}")"
 
 # --- seeded negatives -------------------------------------------------------
 run_negative() {
   local fixture="$1"
   local code="$2"
   local name="$3"
+  local detail="${4:-}"
   local out="${tmp_dir}/${name}.out"
   local err="${tmp_dir}/${name}.err"
 
@@ -145,12 +187,16 @@ run_negative() {
   ((rc != 0)) || fail "${name}: the foreign input compiled instead of failing closed"
   grep -Fq "${code}" "${err}" || fail "${name}: the rejection did not carry ${code}
 $(cat "${err}")"
+  if [[ -n "${detail}" ]]; then
+    grep -Fq "${detail}" "${err}" || fail "${name}: the rejection did not name ${detail}
+$(cat "${err}")"
+  fi
   [[ ! -s "${out}" ]] || fail "${name}: the rejected input still produced a model artifact
 $(cat "${out}")"
 }
 
 run_negative "${case_dir}/bare-wan-lan-intent.nix" E_TOPO_MISSING_POLICY bare-wan-lan
-run_negative "${case_dir}/foreign-class-intent.nix" E_INTENT_SOURCE_BOUNDARY_SIDE_CHANNEL foreign-class
+run_negative "${case_dir}/foreign-class-intent.nix" E_INTENT_SOURCE_BOUNDARY_SIDE_CHANNEL foreign-class upstreamEmulation
 
 # Recovery: the foreign-class fixture is the positive fixture plus one field, so
 # removing the field must compile. This proves the negative failed on the class

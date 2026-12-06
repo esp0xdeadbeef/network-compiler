@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# GAMP-ID: RTM-GUARD-COMP-FS-030-HDS-010-SDS-010-SMS-010-001
+# GAMP-SCOPE: runner-only test dispatch; not SMT acceptance evidence.
+# No GAMP-ID here: this file is shared by every FS-* entrypoint, and the
+# entrypoint basename is the trace ID. A single test's ID in this header made
+# the audit scheduler read every dispatched case as that one test.
 set -euo pipefail
 
 helper_path="$(readlink -f "${BASH_SOURCE[0]}")"

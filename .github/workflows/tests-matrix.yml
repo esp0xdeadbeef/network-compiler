@@ -2084,10 +2084,13 @@ jobs:
             # network-compiler@5a8682f, which has no flake.lock (verified: the checkout is
             # bare of one).
             #
-            # Supplying this repository's lock gives the sibling deterministic pins, all of
-            # which the cache step above has already materialised and realised. It is a
-            # scratch checkout, so an untracked lock file there costs nothing.
-            # A SIBLING'S OWN LOCK IS KEPT. DO NOT OVERWRITE IT.
+            # NO FOREIGN LOCK IS WRITTEN HERE. A SIBLING'S OWN LOCK IS KEPT.
+            #
+            # Supplying this repository's lock was tried and is wrong: it describes this
+            # repository's input graph, not the sibling's, so Nix still updates it. The
+            # sibling checkout is scratch space, but writing a flake.lock there is still
+            # a lock write, and the job must leave every lock as the owning repository
+            # committed it. A sibling that ships no lock is reported below instead.
             #
             # The suites do not evaluate a sibling THROUGH this flake -- they `cd` into the
             # sibling checkout and run `nix` there, so the sibling's own lock is the
@@ -2335,11 +2338,14 @@ jobs:
           # checkout cannot be evaluated as a flake without rewriting its lock.
           git -C "${target}" fetch --quiet origin main
           git -C "${target}" checkout --quiet FETCH_HEAD
-          # Same reason as the pinned siblings: a revision without a lock evaluates a
-          # freshly resolved nixpkgs, which nothing has warmed.
-          if [[ ! -f "${target}/flake.lock" && -f flake.lock ]]; then
-            cp flake.lock "${target}/flake.lock"
-          fi
+          # NO FOREIGN LOCK IS COPIED HERE.
+          #
+          # This step used to copy this repository's flake.lock into the target when the
+          # target shipped none. That is a lock write, and it is the wrong graph anyway:
+          # the target's flake declares inputs this repository's root node does not map,
+          # so Nix updates the copied lock on first evaluation. The "Siblings evaluate
+          # with a closed store" gate below is the owner: a target without its own lock
+          # fails there with a named error, instead of being patched into looking pinned.
 
       - name: "Run ${{ matrix.test || format('shard {0}', matrix.shard) }}"
         shell: bash
@@ -2577,3 +2583,42 @@ jobs:
           # and survive the grep, which is exactly what the other gates already deny.
           printf 'PASS OFFLINE %s: test passed, %s lines of transcript, 0 substitutions, 0 cache.nixos.org fetches\n' \
             "${TEST_NAME:-shard}" "${lines}"
+
+      # A TEST MAY NOT REWRITE A LOCK FILE.
+      #
+      # The store is closed and every evaluation is offline, so a `nix flake lock` or an
+      # evaluation that decides to refresh an input would either fail for network access
+      # or, worse, succeed from a warm cache and leave a modified flake.lock behind. The
+      # latter is invisible in a passing run unless the harness checks it. A path input
+      # override must pass --no-write-lock-file (or use a harness that never rewrites the
+      # lock); this is the assertion that catches a regression in that rule.
+      - name: "Assert no test rewrote a flake.lock"
+        if: always()
+        shell: bash
+        run: |
+          set -uo pipefail
+          failures=0
+          workspace="$(dirname "$GITHUB_WORKSPACE")"
+          check_lock() {
+            local repo="$1" label="$2"
+            [[ -d "${repo}/.git" ]] || return 0
+            if ! git -C "${repo}" diff --quiet -- flake.lock 2>/dev/null; then
+              echo "::error file=${label}/flake.lock::${label}: the test rewrote a tracked flake.lock"
+              git -C "${repo}" diff -- flake.lock | head -60 || true
+              failures=$((failures + 1))
+            fi
+            if [[ -n "$(git -C "${repo}" ls-files --others --exclude-standard -- flake.lock 2>/dev/null)" ]]; then
+              echo "::error file=${label}/flake.lock::${label}: the test created an untracked flake.lock"
+              failures=$((failures + 1))
+            fi
+          }
+          check_lock "$GITHUB_WORKSPACE" "$(basename "$GITHUB_WORKSPACE")"
+          for repo in "${workspace}"/network-*; do
+            [[ -d "${repo}" ]] || continue
+            check_lock "${repo}" "$(basename "${repo}")"
+          done
+          if (( failures != 0 )); then
+            echo "::error::a test wrote flake.lock; path overrides must use --no-write-lock-file"
+            exit 1
+          fi
+          echo "PASS LOCK-READONLY: no test rewrote flake.lock"

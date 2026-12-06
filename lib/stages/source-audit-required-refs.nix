@@ -112,6 +112,8 @@ in
     ++ (lib.optional (prefixAuthority != { }) (
       mkBehaviorRef [ "prefixAuthority" ] [ "prefixAuthority" ]
     ))
-    ++ (lib.optional (dns != { }) (mkBehaviorRef [ "dns" ] [ "recursiveDnsIntent" ]))
+    ++ (lib.optional (dns.recursiveIntentDeclared or false) (
+      mkBehaviorRef [ "dns" ] [ "recursiveDnsIntent" ]
+    ))
     ++ (lib.optional (ipv6 != { }) (mkBehaviorRef [ "ipv6" ] [ "ipv6" ]));
 }

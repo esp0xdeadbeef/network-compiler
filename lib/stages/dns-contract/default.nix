@@ -99,6 +99,11 @@ let
 in
 {
   schemaVersion = 1;
+  # Whether the intent DECLARED recursive DNS, as opposed to whether the
+  # normalized dns output is non-empty. The source audit needs the former: a
+  # site without recursiveDnsIntent still has a dns record (schemaVersion,
+  # warnings, empty collections), but it has no DNS behaviour object to cite.
+  recursiveIntentDeclared = builtins.hasAttr "recursiveDnsIntent" declared;
   recursive = {
     services = services.normalized;
     relations = recursiveRelations;

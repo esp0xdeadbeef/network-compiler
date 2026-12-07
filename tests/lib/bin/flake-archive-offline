@@ -23,9 +23,15 @@
 set -euo pipefail
 
 ref=""
-for arg in "$@"; do
-  case "${arg}" in
-    path:*) ref="${arg}" ;;
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  case "${args[$i]}" in
+    # The URL after an override belongs to that override, not to the flake the
+    # caller asked about. Skipping it keeps a `--override-input name path:...`
+    # from being mistaken for the main flake reference.
+    --override-input) ((i += 2)) ;;
+    --override-input=*) ;;
+    path:*) ref="${args[$i]}" ;;
     --json|--no-write-lock-file|--no-update-lock-file) ;;
     "") ;;
   esac

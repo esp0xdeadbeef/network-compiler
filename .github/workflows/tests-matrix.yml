@@ -1747,12 +1747,21 @@ jobs:
           # which the post-run assertion would only catch after the write. Commands
           # with no flake options (config show, --version, store ...) are left alone
           # because they reject the flag.
+          #
+          # THE SUBCOMMAND IS FOUND, NOT ASSUMED TO BE ARGV[1]. A global option may
+          # precede it (`nix --extra-experimental-features ... flake archive`, or
+          # `nix --option ... build ...`). The first version only looked at `$1`, so
+          # those commands fell through without the lock flag -- including a path
+          # override, which is exactly the evaluation that can refresh a lock from a
+          # warm cache. Values of global options are skipped so a value named
+          # `build` is not mistaken for the command.
           set -uo pipefail
           real_nix="${real_nix}"
           has_offline=0
           has_no_write=0
           flake_command=0
-          for arg in "\$@"; do
+          args=("\$@")
+          for arg in "\${args[@]}"; do
             case "\${arg}" in
               --offline) has_offline=1 ;;
               --no-write-lock-file) has_no_write=1 ;;
@@ -1763,26 +1772,55 @@ jobs:
           flags=()
           (( has_offline )) || flags+=(--offline)
           if (( flake_command && ! has_no_write )); then
-            first="\${1:-}"
-            case "\${first}" in
-              flake)
-                second="\${2:-}"
-                case "\${second}" in
-                  ""|-*) ;;
-                  *)
-                    shift 2
-                    exec "\${real_nix}" "\${flags[@]}" flake "\${second}" --no-write-lock-file "\$@"
-                    ;;
-                esac
-                ;;
-              -* ) ;;
-              *)
-                shift
-                exec "\${real_nix}" "\${flags[@]}" "\${first}" --no-write-lock-file "\$@"
-                ;;
-            esac
+            cmd_idx=-1
+            skip=0
+            for i in "\${!args[@]}"; do
+              arg="\${args[\$i]}"
+              if (( skip )); then
+                skip=\$((skip - 1))
+                continue
+              fi
+              case "\${arg}" in
+                --option) skip=2 ;;
+                --option=*) skip=1 ;;
+                --experimental-features|--extra-experimental-features|--store|--eval-store| \
+                --include|-I|--system|--log-format|--max-jobs|--cores|--timeout| \
+                --max-silent-time|--builders|--substituters|--trusted-public-keys| \
+                --secret-key-files|--flake-registry)
+                  skip=1 ;;
+                -*) ;;
+                *)
+                  cmd_idx=\$i
+                  break
+                  ;;
+              esac
+            done
+            if (( cmd_idx >= 0 )); then
+              cmd="\${args[\$cmd_idx]}"
+              insert=\$((cmd_idx + 1))
+              case "\${cmd}" in
+                build|develop|eval|print-dev-env|run|shell|bundle|copy|path-info|search)
+                  exec "\${real_nix}" "\${flags[@]}" "\${args[@]:0:insert}" \
+                    --no-write-lock-file "\${args[@]:insert}"
+                  ;;
+                flake)
+                  # `flake <subcommand>`: the flag belongs after the subcommand, and
+                  # `flake --help` has no subcommand to follow it.
+                  for ((i = cmd_idx + 1; i < \${#args[@]}; i++)); do
+                    case "\${args[\$i]}" in
+                      -*) ;;
+                      *)
+                        insert=\$((i + 1))
+                        exec "\${real_nix}" "\${flags[@]}" "\${args[@]:0:insert}" \
+                          --no-write-lock-file "\${args[@]:insert}"
+                        ;;
+                    esac
+                  done
+                  ;;
+              esac
+            fi
           fi
-          exec "\${real_nix}" "\${flags[@]}" "\$@"
+          exec "\${real_nix}" "\${flags[@]}" "\${args[@]}"
           WRAPPER
           chmod +x "${wrapper_dir}/nix"
           printf '%s\n' "${wrapper_dir}" >> "$GITHUB_PATH"
@@ -2258,7 +2296,11 @@ jobs:
             (( SECONDS - started > budget )) && { skipped=$((skipped + 1)); continue; }
             # Cheap presence check first: a ref whose source is already in the store costs
             # nothing, and most are, because this repository's own lock pins the same revs.
-            if timeout 60 nix flake prefetch --json "${ref}" > /dev/null 2>&1; then
+            # Source-only does not mean lock-free. `flake prefetch` evaluates the
+            # ref, and a path input override can make it refresh a lock from the warm
+            # cache. This runs before the offline wrapper exists, so the flag has to
+            # be on the command itself.
+            if timeout 60 nix flake prefetch --no-write-lock-file --json "${ref}" > /dev/null 2>&1; then
               fetched=$((fetched + 1))
             else
               present=$((present + 1))

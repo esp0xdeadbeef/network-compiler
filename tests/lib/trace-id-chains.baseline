@@ -1,10 +1,10 @@
 # Trace-id citation debt this repository currently carries.
 # Generated: TRACE_ID_CHAINS_BASELINE_UPDATE=1 bash tests/test-trace-id-chains.sh
 # The count must move only with this file, in the same change: see the test header.
-# Run 47419577784: the FS-172-HDS-020-SDS-010-SMS-010 boundary audit added five bare
-# layer references to its own header. They are rewritten as full chains, so the
-# measured debt returns to the pre-audit count below.
-BARE=10
-PARTIAL=4
-SHORTHAND=8
-WRAPPED=2
+# Run 45774384136: the 24 recorded findings were the guard's own seeded negatives in
+# its sibling copies, not citations in this repository. Every copy is exempt now, so
+# the measured debt is zero; any new citation must be fixed, not pinned.
+BARE=0
+PARTIAL=0
+SHORTHAND=0
+WRAPPED=0

@@ -31,14 +31,12 @@
 #   T3  no chain broken across a line
 #
 # Full chains are masked before the bare-reference check, so `SMS-010` inside
-# `FS-310-HDS-010-SDS-010-SMS-010` is not a hit. This file is exempt from its own
-# scan because it has to contain the patterns it forbids.
+# `FS-310-HDS-010-SDS-010-SMS-010` is not a hit. Every copy of this guard is exempt
+# from the scan because each has to contain the patterns it forbids.
 #
-# STATUS: green, with the debt pinned. Every repository that cites the chain
-# carries some of it, and a test that is red on every commit reports nothing. The
-# count of each kind lives in tests/lib/trace-id-chains.baseline and may only move
-# in the same change that explains why, so a new shorthand fails and a fix must
-# lower the pin.
+# STATUS: green, with a zero pin. tests/lib/trace-id-chains.baseline records the
+# debt a repository still carries; a count may only move with that file in the same
+# change, so a new shorthand fails and a fix must lower the pin.
 #
 # Evidence boundary: construction. Text scan only.
 set -euo pipefail
@@ -49,8 +47,6 @@ else
   repo_root="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel 2>/dev/null || true)"
   [[ -z "${repo_root}" ]] && repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 fi
-
-self_path="$(readlink -f "${BASH_SOURCE[0]}")"
 
 echo "--- TRACE-ID-CHAINS: every cited ID is a full chain on one line ---"
 echo ""
@@ -120,10 +116,23 @@ for path in files:
 PY
 }
 
-# Exempt this file: it contains the forbidden forms as patterns.
+# EXEMPT EVERY COPY OF THIS GUARD, NOT JUST THE RUNNING ONE.
+#
+# Each copy contains the forbidden forms as its own seeded negatives (the
+# SHORTHAND/PARTIAL/WRAPPED examples in the header and in the scanner's seed), so
+# counting a sibling copy's fixtures as citations inflates the ledger with the
+# checker's own test data. The no-private-mirror-reference guard was fixed the
+# same way.
+is_guard_copy() {
+  case "$(basename "$1")" in
+    *trace-id-chains.sh|*trace-id-chain-discipline.sh) return 0 ;;
+  esac
+  return 1
+}
+
 filtered=()
 for file in "${files[@]}"; do
-  [[ "$(readlink -f "${file}")" == "${self_path}" ]] && continue
+  is_guard_copy "${file}" && continue
   filtered+=("${file}")
 done
 

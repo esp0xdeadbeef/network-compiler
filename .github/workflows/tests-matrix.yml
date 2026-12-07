@@ -1954,7 +1954,7 @@ jobs:
             # (run 46118416614, the annotation from this very step). Asking for the
             # package through THIS repository's own locked nixpkgs is also the version a
             # developer has, which is what the tests were written against.
-            outs="$(nix build --inputs-from "${PWD}" --no-link --print-out-paths "nixpkgs#${attr}" 2>/dev/null)" || {
+            outs="$(nix build --no-write-lock-file --inputs-from "${PWD}" --no-link --print-out-paths "nixpkgs#${attr}" 2>/dev/null)" || {
               echo "::warning::neither apt nor this flake's nixpkgs#${attr} provides '${pkg}'"
               continue
             }
@@ -2184,8 +2184,14 @@ jobs:
             # Deduped by derivation across siblings (a fleet-wide update can leave two
             # repositories on one nixpkgs), and it must never fail the job: a sibling
             # that cannot be evaluated is the test's business, not the warm step's.
+            #
+            # READ-ONLY, for the same reason as every other pre-wrapper path-flake
+            # evaluation: this runs before the offline wrapper is installed, so a
+            # sibling whose lock does not describe its flake can otherwise be rewritten
+            # here. The SIBLING-OFFLINE gate later owns a missing or foreign lock; this
+            # command must not create or refresh one on the way there.
             if [[ -f "${workspace}/${name}/flake.nix" ]]; then
-              sib_drv="$(cd "${workspace}/${name}" && timeout 120 nix eval --raw --impure \
+              sib_drv="$(cd "${workspace}/${name}" && timeout 120 nix eval --no-write-lock-file --raw --impure \
                 --expr "(builtins.getFlake (toString ./.)).inputs.nixpkgs.legacyPackages.${system}.stdenv.drvPath" \
                 2>/dev/null)" || sib_drv=""
               if [[ -n "${sib_drv}" ]]; then

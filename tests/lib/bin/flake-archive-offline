@@ -30,7 +30,11 @@ for ((i = 0; i < ${#args[@]}; i++)); do
     # caller asked about. Skipping it keeps a `--override-input name path:...`
     # from being mistaken for the main flake reference.
     --override-input) ((i += 2)) ;;
-    --override-input=*) ;;
+    # `--override-input=name URL` has the URL in the next argument, so consume
+    # it too; otherwise a call that puts the main ref first and the override
+    # second would answer for the override checkout instead of the flake asked
+    # about. Both spellings must stay lock-file read-only on the fallback path.
+    --override-input=*) ((i += 1)) ;;
     path:*) ref="${args[$i]}" ;;
     --json|--no-write-lock-file|--no-update-lock-file) ;;
     "") ;;

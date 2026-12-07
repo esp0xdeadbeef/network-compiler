@@ -1571,6 +1571,18 @@ jobs:
             export PATH
           fi
           set -euo pipefail
+          # THE OFFLINE WRAPPER IS BUILT IN A LATER STEP, BUT THIS PATH IS FROZEN
+          # INTO NIX_NETNS HERE.
+          #
+          # `netns` below carries PATH explicitly because sudo scrubs it. The
+          # wrapper step runs after this one, so a PATH update there only reaches
+          # later steps' shells -- not the command string already written to
+          # NIX_NETNS. Adding the future wrapper directory now means the namespace
+          # resolves `nix` to it once the wrapper exists; a directory that is still
+          # absent at this point is harmless. The wrapper step asserts the result,
+          # so a regression here fails before any test runs without --offline or
+          # --no-write-lock-file.
+          namespace_path="${RUNNER_TEMP}/offline-bin:${PATH}"
           netns=""
           # `sudo` drops PATH; the suites call `nix`, `jq`, `python3` and `rg` by name, so
           # the caller's PATH is carried through `env`. Without this the run step failed
@@ -1589,7 +1601,7 @@ jobs:
             # FS-530-HDS-010-SDS-010-SMS-010 -- while the job's own audit step reported
             # PASS CACHE-NIXPATH, because the pin was set for the job and then dropped by
             # sudo before the test ever ran.
-            netns="sudo -n env PATH=${PATH} NIX_PATH=${NIX_PATH:-} unshare -n"
+            netns="sudo -n env PATH=${namespace_path} NIX_PATH=${NIX_PATH:-} unshare -n"
           else
             echo "::error::this host gives no network namespace, so an offline run cannot be verified"
             exit 1
@@ -1862,6 +1874,20 @@ jobs:
           printf 'GITHUB_PATH: wrapper at line %s, real nix dir at line %s\n' \
             "${wrapper_line}" "${real_line:-<inherited>}"
           echo "PASS OFFLINE-CONFIG: wrapper precedes the real nix on PATH, no substituter, no builder"
+          # THE NAMESPACE HAS ITS OWN, EARLIER PATH SNAPSHOT. Asserting only on
+          # GITHUB_PATH proves what the next STEP sees, not what `${NIX_NETNS}`
+          # executes: sudo receives the baked PATH, so a wrapper absent from that
+          # string would never be called by a test and both guarantees would be
+          # documentation rather than configuration.
+          netns="$(sed -n 's/^NIX_NETNS=//p' "$GITHUB_ENV" | tail -n 1)"
+          if [[ -n "${netns}" ]]; then
+            resolved="$(env PATH="${wrapper_dir}:${PATH}" ${netns} sh -c 'command -v nix' 2>/dev/null || true)"
+            if [[ "${resolved}" != "${wrapper_dir}/nix" ]]; then
+              echo "::error::the test namespace resolves nix to '${resolved:-<none>}', not the offline wrapper; --offline and --no-write-lock-file would be skipped"
+              exit 1
+            fi
+            echo "PASS OFFLINE-PATH: the test namespace resolves nix to ${resolved}"
+          fi
 
       - id: discover
         name: "Discover entrypoints"
